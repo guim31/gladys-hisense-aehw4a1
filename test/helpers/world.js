@@ -48,6 +48,7 @@ export async function createWorld({
   timings = {},
   timers = false,
   now,
+  startRetryMs,
 } = {}) {
   const fakes = units ?? (await modules({}));
   const network = createNetwork(fakes);
@@ -62,6 +63,7 @@ export async function createWorld({
     timers,
     timings,
     now,
+    startRetryMs,
   });
   const stop = async () => {
     await app.stop();

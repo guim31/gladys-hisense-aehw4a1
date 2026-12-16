@@ -96,6 +96,22 @@ const describe = (err) => {
   return code && !err.message.includes(code) ? `${err.message} (${code})` : err.message;
 };
 
+/** The status fields a list of commands sets (power, mode, setpoint). */
+function commandEffects(commands) {
+  const fields = {};
+  for (const command of commands) {
+    if (command === 'on' || command === 'off') {
+      fields.power = command === 'on' ? 1 : 0;
+    } else if (typeof command === 'object') {
+      fields.target = command.target;
+      fields.modeDefault = false;
+    } else if (MODE_EFFECTS[command]) {
+      Object.assign(fields, MODE_EFFECTS[command]);
+    }
+  }
+  return fields;
+}
+
 const isGiven = (value) => value !== undefined && value !== null && String(value).trim() !== '';
 
 export class Hub {
@@ -598,20 +614,13 @@ export class Hub {
   expect(record, commands) {
     const fields =
       record.expected && this.now() < record.expected.until ? record.expected.fields : {};
-    for (const command of commands) {
-      if (command === 'on' || command === 'off') {
-        fields.power = command === 'on' ? 1 : 0;
-      } else if (typeof command === 'object') {
-        fields.target = command.target;
-        fields.modeDefault = false;
-      } else if (MODE_EFFECTS[command]) {
-        Object.assign(fields, MODE_EFFECTS[command]);
-      }
-    }
+    const asked = commandEffects(commands);
+    Object.assign(fields, asked);
     record.expected = {
       fields,
       until: this.now() + OWN_CHANGE_PERIODS * this.config.pollSeconds * 1000,
     };
+    return asked;
   }
 
   /** Whether `value` of `field` is what a recent Gladys command asked for. */
@@ -694,7 +703,7 @@ export class Hub {
    */
   async send(record, commands) {
     record.commandSeq += 1;
-    this.expect(record, commands);
+    const asked = this.expect(record, commands);
     try {
       // One queued task: another command cannot slip in between.
       await this.client.commands(record.host, commands);
@@ -714,7 +723,8 @@ export class Hub {
       // The command went through: assume it applied; the next poll checks.
       logger.debug(`${record.host}: no status after the command (${err.message})`);
       if (record.status) {
-        const { modeDefault: _modeDefault, ...fields } = record.expected.fields;
+        // Only what these commands asked: older expectations may be stale.
+        const { modeDefault: _modeDefault, ...fields } = asked;
         record.status = { ...record.status, ...fields };
       }
       return record.status;

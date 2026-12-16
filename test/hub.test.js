@@ -448,7 +448,7 @@ test('search: a network given that holds no module is a failure, even with known
 test('a failed first start is completed at the next connection, timers included', async (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const units = await modules({});
-  const world = await createWorld({ units, connect: false, timers: true });
+  const world = await createWorld({ units, connect: false, timers: true, startRetryMs: 20 });
   t.after(() => world.stop());
   const original = world.gladys.publishDiscoveredDevices.bind(world.gladys);
   let fail = true;
@@ -462,8 +462,8 @@ test('a failed first start is completed at the next connection, timers included'
   await world.app.ready;
   assert.equal(world.fake.discoveredDevices.length, 0);
   fail = false;
-  world.gladys.emit('connected');
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  // Retried by itself (30 s in production), the WebSocket still up.
+  await new Promise((resolve) => setTimeout(resolve, 150));
   assert.equal(world.fake.discoveredDevices.length, 1);
   await createAll(world);
   units[0].state.indoor = 21;

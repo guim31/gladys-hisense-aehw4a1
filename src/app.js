@@ -15,6 +15,10 @@ import { WIDGETS } from './widgets.js';
 
 const logger = createLogger({ name: 'hisense-app' });
 
+// Retry delays of a failed start: 30 s, doubling, 5 min at most.
+const START_RETRY_MS = 30_000;
+const START_RETRY_MAX_MS = 5 * 60_000;
+
 /** A failed action: Gladys shows the message in red, in the user's language. */
 export class ActionFailure extends Error {
   constructor(text) {
@@ -25,7 +29,8 @@ export class ActionFailure extends Error {
 
 /**
  * @param {object} gladys GladysIntegration instance
- * @param {object} [options] test seams: store, connect, clientTimings, timers, timings, now
+ * @param {object} [options] test seams: store, connect, clientTimings, timers, timings, now,
+ *   startRetryMs
  */
 export function registerHandlers(gladys, options = {}) {
   const client = new Aehw4a1Client({ connect: options.connect, timings: options.clientTimings });
@@ -52,7 +57,15 @@ export function registerHandlers(gladys, options = {}) {
       return fn(...args);
     };
 
-  gladys.on('connected', async () => {
+  // A failed start (Gladys answering 5xx while the WebSocket stays up) is
+  // tried again with a backoff, and at the next connection.
+  let retryTimer = null;
+  const firstRetry = options.startRetryMs ?? START_RETRY_MS;
+  let retryDelay = firstRetry;
+  let stopped = false;
+  const initialize = async () => {
+    clearTimeout(retryTimer);
+    retryTimer = null;
     try {
       const config = normalizeConfig(await gladys.getConfig());
       if (started) {
@@ -61,15 +74,21 @@ export function registerHandlers(gladys, options = {}) {
         return;
       }
       await hub.start(config);
-      // Only once started: a failed start is tried again at the next connection.
       started = true;
+      retryDelay = firstRetry;
     } catch (err) {
       logger.error('Initialization failed', err);
       await gladys.setConnectionStatus(false, INIT_FAILED).catch(() => {});
+      if (!started && !stopped) {
+        retryTimer = setTimeout(() => initialize(), retryDelay);
+        retryTimer.unref?.();
+        retryDelay = Math.min(retryDelay * 2, START_RETRY_MAX_MS);
+      }
     } finally {
       resolveReady();
     }
-  });
+  };
+  gladys.on('connected', initialize);
 
   gladys.onSetValue(whenReady((device, feature, value) => hub.setValue(device, feature, value)));
 
@@ -139,6 +158,10 @@ export function registerHandlers(gladys, options = {}) {
   return {
     hub,
     ready,
-    stop: () => hub.stop(),
+    stop: () => {
+      stopped = true;
+      clearTimeout(retryTimer);
+      return hub.stop();
+    },
   };
 }
