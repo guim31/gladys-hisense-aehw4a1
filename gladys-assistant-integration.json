@@ -26,9 +26,9 @@
       },
       "description": {
         "en": "Hisense units (and OEM brands) with an AEH-W4A1 Wi-Fi module. Enter their IP addresses below, or use \"Search on the network\" at the bottom of this page. Reserve each address in your router: Gladys knows a unit by its address. Recent ConnectLife units use another protocol.",
-        "fr": "Climatiseurs Hisense (et marques associées) à module Wi-Fi AEH-W4A1. Saisissez leurs adresses IP ci-dessous, ou utilisez « Chercher sur le réseau » en bas de page. Réservez chaque adresse dans votre box : Gladys reconnaît un appareil à son adresse.",
-        "de": "Hisense-Geräte (und Partnermarken) mit WLAN-Modul AEH-W4A1. Gib unten ihre IP-Adressen ein oder nutze „Im Netzwerk suchen“ unten auf der Seite. Reserviere jede Adresse in deinem Router: Gladys erkennt ein Gerät an seiner Adresse.",
-        "es": "Equipos Hisense (y marcas asociadas) con módulo wifi AEH-W4A1. Introduzca sus direcciones IP a continuación o use «Buscar en la red» al final de la página. Reserve cada dirección en su router: Gladys reconoce un equipo por su dirección."
+        "fr": "Climatiseurs Hisense (et marques sœurs) à module Wi-Fi AEH-W4A1. Saisissez leurs adresses IP ci-dessous, ou utilisez « Chercher sur le réseau » en bas de page. Réservez chaque adresse dans votre box : Gladys reconnaît un appareil à son adresse. Les ConnectLife récents utilisent un autre protocole.",
+        "de": "Hisense-Geräte (und Partnermarken) mit WLAN-Modul AEH-W4A1. Gib unten ihre IP-Adressen ein oder nutze „Im Netzwerk suchen“ unten auf der Seite. Reserviere jede Adresse in deinem Router: Gladys erkennt ein Gerät an seiner Adresse. Neuere ConnectLife-Geräte nutzen ein anderes Protokoll.",
+        "es": "Equipos Hisense (y marcas asociadas) con módulo wifi AEH-W4A1. Introduzca sus direcciones IP a continuación o use «Buscar en la red» al final de la página. Reserve cada dirección en su router: Gladys reconoce un equipo por su dirección. Los Hisense ConnectLife recientes usan otro protocolo."
       },
       "links": [
         {
@@ -501,10 +501,10 @@
             }
           ],
           "description": {
-            "en": "Cooling: every speed. Fan only: every speed but Auto. Other modes: the unit chooses.",
-            "fr": "Froid : toutes les vitesses. Ventilation : toutes sauf Auto. Autres modes : l'appareil choisit.",
-            "de": "Kühlen: alle Stufen. Lüften: alle außer Auto. Andere Modi: Das Gerät wählt.",
-            "es": "Frío: todas las velocidades. Ventilación: todas salvo Auto. Otros modos: el equipo elige."
+            "en": "Cooling: every speed. Fan only: every speed but Auto. Turbo: every mode. Otherwise the unit chooses.",
+            "fr": "Froid : toutes les vitesses. Ventilation : toutes sauf Auto. Turbo : tous les modes. Sinon l'appareil choisit.",
+            "de": "Kühlen: alle Stufen. Lüften: alle außer Auto. Turbo: jeder Modus. Sonst wählt das Gerät.",
+            "es": "Frío: todas las velocidades. Ventilación: todas salvo Auto. Turbo: todos los modos. Si no, elige el equipo."
           }
         }
       ],

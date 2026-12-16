@@ -32,7 +32,7 @@ const EFFECTS = {
   off: { power: 0 },
   mode_cool: { mode: AC_MODES.COOL, target: 26 },
   mode_heat: { mode: AC_MODES.HEAT, target: 23 },
-  mode_fan: { mode: AC_MODES.FAN, target: 25, wind: WIND.HIGH },
+  mode_fan: { mode: AC_MODES.FAN, target: 25, wind: WIND.MEDIUM },
   mode_dry: { mode: AC_MODES.DRY, target: 25 },
   speed_mute: { wind: WIND.MUTE },
   speed_low: { wind: WIND.LOW },
@@ -78,6 +78,11 @@ export class FakeModule {
     // answer in two TCP segments.
     this.silent = false;
     this.split = false;
+    // `lag`: answers a command with the status from before it, and applies it
+    // right after (a unit slower than its Wi-Fi module).
+    this.lag = false;
+    // `garble`: corrupts the checksum of the next N answers.
+    this.garble = 0;
     this.server = null;
     this.port = null;
     this.sockets = new Set();
@@ -134,13 +139,20 @@ export class FakeModule {
         return;
       }
       this.received.push(name);
+      const before = statusAnswer(this.state);
       const temp = /^temp_(\d+)_([CF])$/.exec(name);
       if (temp) {
         this.state.target = Number(temp[1]);
       } else {
         Object.assign(this.state, EFFECTS[name]);
       }
-      this.answer(socket, statusAnswer(this.state));
+      let answer = this.lag && name !== 'status_102_0' ? before : statusAnswer(this.state);
+      if (this.garble > 0) {
+        this.garble -= 1;
+        answer = Buffer.from(answer);
+        answer[answer.length - 4] ^= 0x01;
+      }
+      this.answer(socket, answer);
     });
   }
 

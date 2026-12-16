@@ -75,6 +75,15 @@ export const FAN_COMMANDS = {
   [AC_FAN_SPEED.QUIET]: 'speed_mute',
 };
 
+// What each mode command sets in the status: the mode, and the default
+// setpoint its frame carries (byte 19 of pyaehw4a1's frames).
+export const MODE_EFFECTS = {
+  mode_cool: { mode: AC_MODES.COOL, target: 26, modeDefault: true },
+  mode_heat: { mode: AC_MODES.HEAT, target: 23, modeDefault: true },
+  mode_dry: { mode: AC_MODES.DRY, target: 25, modeDefault: true },
+  mode_fan: { mode: AC_MODES.FAN, target: 25, modeDefault: true },
+};
+
 // Mode names, as words for the scene trigger variables.
 export const MODE_WORDS = {
   [AC_MODE.COOLING]: 'cool',

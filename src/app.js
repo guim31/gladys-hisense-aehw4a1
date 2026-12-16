@@ -60,8 +60,9 @@ export function registerHandlers(gladys, options = {}) {
         await hub.resync(config);
         return;
       }
-      started = true;
       await hub.start(config);
+      // Only once started: a failed start is tried again at the next connection.
+      started = true;
     } catch (err) {
       logger.error('Initialization failed', err);
       await gladys.setConnectionStatus(false, INIT_FAILED).catch(() => {});
@@ -102,8 +103,13 @@ export function registerHandlers(gladys, options = {}) {
       }
       const summary = hub.summary(scans);
       const message = searchMessage(summary);
-      // No module answering is a failure: Gladys shows it in red.
-      if (!summary.devices.some((device) => device.reachable)) {
+      // No module answering, or none found on the network the user gave, is
+      // a failure: Gladys shows it in red.
+      const given = typeof fields?.network === 'string' && fields.network.trim() !== '';
+      if (
+        !summary.devices.some((device) => device.reachable) ||
+        (given && scans.every((scan) => scan.found === 0))
+      ) {
         throw new ActionFailure(message);
       }
       return message;

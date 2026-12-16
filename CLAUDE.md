@@ -280,9 +280,12 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
 - Statut (type 102/0) : décalages de bits de `responses.py`, bit 1 = bit de poids fort du premier octet de données
   (octet 16 de la trame). Correspondances de Home Assistant : mode 0 ventilation, 1 chaud, 2 froid, 3 sec ;
   vent 0/1 auto, 2 muet, 4 bas, 6 moyen, 8 haut ; turbo = `efficient`, éco = `low_electricity`.
-- Règles de Home Assistant reprises : consigne et ventilation refusées appareil éteint, ventilation seulement en
-  froid ou ventilation (pas d'auto en ventilation). Le reste du statut (sommeil, minuteries, extérieur, énergie)
-  n'est pas publié : décodage non fiable.
+- Règles de Home Assistant reprises : consigne, ventilation et balayage refusés appareil éteint, vitesse seulement en
+  froid ou ventilation (pas d'auto en ventilation) ; turbo (`efficient`) accepté dans tous les modes.
+- Déclencheur `changed_outside_gladys` : ce qu'une commande de Gladys a demandé (marche, mode, consigne, y compris
+  la consigne par défaut d'une commande de mode) est mémorisé deux périodes de lecture (`expect()` du hub), pour
+  qu'un appareil qui applique en retard, ou une relecture ratée, ne passe pas pour la télécommande.
+- Le reste du statut (sommeil, minuteries, extérieur, énergie) n'est pas publié : décodage non fiable.
 - **Aucun identifiant matériel** dans le protocole : l'appareil est clé sur l'adresse IP (`192-0-2-10`), comme
   Home Assistant. La réponse d'un vrai module à une commande n'est pas documentée : toute trame `01 40` vaut
   accusé, puis le statut est relu.

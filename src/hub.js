@@ -18,6 +18,7 @@ import {
   FAN_COMMANDS,
   FEATURE_KEYS,
   MODE_COMMANDS,
+  MODE_EFFECTS,
   MODE_WORDS,
   buildDevice,
   deviceIds,
@@ -59,6 +60,10 @@ export const HUB_TIMINGS = {
 const TIMER_MIN_GAP = 0.5;
 const ONPOLL_MIN_GAP = 0.9;
 const POLL_CONCURRENCY = 8;
+// Addresses that never answered are tried again every this many timer cycles.
+const UNSEEN_EVERY = 5;
+// How long a change a Gladys command asked for is not taken for an outside one.
+const OWN_CHANGE_PERIODS = 2;
 // Changes of these features change what the widget shows.
 const WIDGET_KEYS = [
   FEATURE_KEYS.POWER,
@@ -149,6 +154,8 @@ export class Hub {
     }
     await this.publishEverything();
     await this.publishAllStates();
+    // Also when the first start failed half-way.
+    this.startTimers();
   }
 
   async reconfigure(config) {
@@ -446,9 +453,17 @@ export class Hub {
       .forEach((result) => this.backgroundFailed(result.error));
   }
 
-  /** Read every unit the user added (the timer's job). */
+  /**
+   * Read every unit the user added (the timer's job), and every few cycles
+   * the addresses that never answered yet (a unit powered on later).
+   */
   pollAll() {
-    this.polling ??= mapLimit(this.createdRecords(), POLL_CONCURRENCY, (record) =>
+    this.pollCycle = (this.pollCycle ?? 0) + 1;
+    const records = this.createdRecords();
+    if (this.pollCycle % UNSEEN_EVERY === 0) {
+      records.push(...[...this.records.values()].filter((r) => !r.seen && !this.isCreated(r)));
+    }
+    this.polling ??= mapLimit(records, POLL_CONCURRENCY, (record) =>
       // Skipped only when the core's poll read the unit just before.
       this.refresh(record, { since: record.lastCoreReadAt, minGap: TIMER_MIN_GAP }),
     )
@@ -471,7 +486,12 @@ export class Hub {
     if (!record) {
       return;
     }
-    const read = await this.refresh(record, { since: record.lastReadAt, minGap: ONPOLL_MIN_GAP });
+    // One attempt: the core waits for the ack only a few seconds.
+    const read = await this.refresh(record, {
+      since: record.lastReadAt,
+      minGap: ONPOLL_MIN_GAP,
+      attempts: 1,
+    });
     if (read) {
       record.lastCoreReadAt = record.lastReadAt;
     }
@@ -481,7 +501,7 @@ export class Hub {
    * Read one unit and publish what changed. Skipped (resolves false) when
    * `since` is less than `minGap` polling periods ago.
    */
-  async refresh(record, { since = null, minGap = 0 } = {}) {
+  async refresh(record, { since = null, minGap = 0, attempts } = {}) {
     const periodMs = this.config.pollSeconds * 1000;
     if (typeof since === 'number' && this.now() - since < periodMs * minGap) {
       return false;
@@ -490,7 +510,7 @@ export class Hub {
     const seq = record.commandSeq;
     let status;
     try {
-      status = await this.client.status(record.host);
+      status = await this.client.status(record.host, { attempts });
     } catch (err) {
       if (err.kind === 'bad-answer') {
         this.problems.fail(
@@ -517,7 +537,19 @@ export class Hub {
   async applyReading(record, status, { own = false } = {}) {
     const before = record.status;
     record.status = status;
+    record.lastStatusAt = this.now();
     record.failures = 0;
+    const mode = gladysMode(status);
+    if (
+      status.power &&
+      (mode === AC_MODE.COOLING || mode === AC_MODE.HEATING) &&
+      targetCelsius(status) !== null &&
+      !this.isOwnDefault(record, status)
+    ) {
+      // The setpoint the user keeps for cooling and heating, restored after
+      // a mode command (which carries its own default).
+      record.comfortTarget = targetCelsius(status);
+    }
     this.problems.recover(`lost:${record.host}`);
     if (!record.seen) {
       record.seen = true;
@@ -558,12 +590,55 @@ export class Hub {
     }
   }
 
+  /**
+   * What a Gladys command asked for, remembered a couple of poll periods: a
+   * unit that applies it late, or a read-back that failed, must not make the
+   * next poll take it for a change made with the remote.
+   */
+  expect(record, commands) {
+    const fields =
+      record.expected && this.now() < record.expected.until ? record.expected.fields : {};
+    for (const command of commands) {
+      if (command === 'on' || command === 'off') {
+        fields.power = command === 'on' ? 1 : 0;
+      } else if (typeof command === 'object') {
+        fields.target = command.target;
+        fields.modeDefault = false;
+      } else if (MODE_EFFECTS[command]) {
+        Object.assign(fields, MODE_EFFECTS[command]);
+      }
+    }
+    record.expected = {
+      fields,
+      until: this.now() + OWN_CHANGE_PERIODS * this.config.pollSeconds * 1000,
+    };
+  }
+
+  /** Whether `value` of `field` is what a recent Gladys command asked for. */
+  isExpected(record, field, value) {
+    const expected = record.expected;
+    return Boolean(expected && this.now() < expected.until && expected.fields[field] === value);
+  }
+
+  /** The default setpoint of a mode command Gladys just sent, not the user's. */
+  isOwnDefault(record, status) {
+    const expected = record.expected;
+    return Boolean(
+      expected &&
+      this.now() < expected.until &&
+      expected.fields.modeDefault === true &&
+      expected.fields.target === status.target,
+    );
+  }
+
   /** Fire the trigger when power, mode or setpoint moved without Gladys. */
   detectOutsideChange(record, before, after) {
+    const moved = (field) =>
+      before[field] !== after[field] && !this.isExpected(record, field, after[field]);
     let change = null;
-    if (before.power !== after.power) {
+    if (moved('power')) {
       change = after.power ? CHANGES.TURNED_ON : CHANGES.TURNED_OFF;
-    } else if (after.power && (before.mode !== after.mode || before.target !== after.target)) {
+    } else if (before.power === after.power && after.power && (moved('mode') || moved('target'))) {
       change = CHANGES.SETTINGS;
     }
     if (change === null || !this.isCreated(record)) {
@@ -619,10 +694,10 @@ export class Hub {
    */
   async send(record, commands) {
     record.commandSeq += 1;
+    this.expect(record, commands);
     try {
-      for (const command of commands) {
-        await this.client.command(record.host, command);
-      }
+      // One queued task: another command cannot slip in between.
+      await this.client.commands(record.host, commands);
     } catch (err) {
       if (err.kind) {
         await this.failed(record, err);
@@ -636,21 +711,26 @@ export class Hub {
       await this.applyReading(record, status, { own: true });
       return status;
     } catch (err) {
-      // The command went through; the next poll publishes the result.
+      // The command went through: assume it applied; the next poll checks.
       logger.debug(`${record.host}: no status after the command (${err.message})`);
+      if (record.status) {
+        const { modeDefault: _modeDefault, ...fields } = record.expected.fields;
+        record.status = { ...record.status, ...fields };
+      }
       return record.status;
     }
   }
 
   /** A fresh status before a command that depends on it. */
   async current(record) {
-    if (record.status && record.lastReadAt !== null && this.now() - record.lastReadAt < 5000) {
+    if (record.status && record.lastStatusAt && this.now() - record.lastStatusAt < 5000) {
       return record.status;
     }
     try {
       const status = await this.client.status(record.host);
       record.lastReadAt = this.now();
-      await this.applyReading(record, status, { own: true });
+      // A plain read: a change made with the remote since the last poll still fires the trigger.
+      await this.applyReading(record, status);
       return status;
     } catch (err) {
       await this.failed(record, err);
@@ -672,28 +752,44 @@ export class Hub {
     logger.info(`${this.label(record)}: ${key} set to ${value}`);
     switch (key) {
       case FEATURE_KEYS.POWER:
-        return this.send(record, [number ? 'on' : 'off']);
+        await this.send(record, [number ? 'on' : 'off']);
+        break;
       case FEATURE_KEYS.MODE:
-        return this.setMode(record, Math.round(number));
+        await this.setMode(record, Math.round(number));
+        break;
       case FEATURE_KEYS.TARGET:
-        return this.setTarget(record, number);
+        await this.setTarget(record, number);
+        break;
       case FEATURE_KEYS.FAN:
-        return this.setFan(record, Math.round(number));
+        await this.setFan(record, Math.round(number));
+        break;
       case FEATURE_KEYS.SWING_VERTICAL:
-        return this.send(record, [number ? 'vert_swing' : 'vert_dir']);
+        await this.whenOn(record, [number ? 'vert_swing' : 'vert_dir']);
+        break;
       case FEATURE_KEYS.SWING_HORIZONTAL:
-        return this.send(record, [number ? 'hor_swing' : 'hor_dir']);
+        await this.whenOn(record, [number ? 'hor_swing' : 'hor_dir']);
+        break;
       case FEATURE_KEYS.ECO:
-        return this.setEco(record, Boolean(number));
+        await this.setEco(record, Boolean(number));
+        break;
       default:
         throw new Error(`The feature ${key} cannot be controlled`);
     }
   }
 
+  /** Commands that mean nothing to a unit that is off (Home Assistant's rule). */
+  async whenOn(record, commands) {
+    const status = await this.current(record);
+    if (!status.power) {
+      throw new UserError('off', this.config.language);
+    }
+    await this.send(record, commands);
+  }
+
   /**
    * A mode, turning the unit on if needed. The mode commands of the module
-   * carry a default setpoint (26 °C cooling, 23 °C heating): the setpoint the
-   * unit had is sent again, as a remote keeps it.
+   * carry a default setpoint (26 °C cooling, 23 °C heating): the last
+   * cooling or heating setpoint is sent again, as a remote keeps it.
    */
   async setMode(record, mode, { target = null } = {}) {
     const command = MODE_COMMANDS[mode];
@@ -701,15 +797,19 @@ export class Hub {
       throw new Error(`Unknown mode ${mode}`);
     }
     const before = await this.current(record);
-    const keep = target ?? (before.power ? targetCelsius(before) : null);
+    const keep = target ?? record.comfortTarget ?? null;
     const commands = [command];
     if (!before.power) {
       commands.push('on');
     }
     const after = await this.send(record, commands);
     const wanted = mode === AC_MODE.COOLING || mode === AC_MODE.HEATING ? keep : target;
-    if (wanted !== null && after && targetCelsius(after) !== Math.round(wanted)) {
-      await this.send(record, [targetCommand(after, wanted)]);
+    if (wanted !== null && after) {
+      // Compared in the unit's own scale (°F units count in whole °F).
+      const setpoint = targetCommand(after, wanted);
+      if (after.target !== setpoint.target) {
+        await this.send(record, [setpoint]);
+      }
     }
   }
 
@@ -725,7 +825,7 @@ export class Hub {
   /**
    * The fan speed: the unit must be on, in Cooling or Fan mode, and Auto is
    * refused in Fan mode (Home Assistant's rules, from the module's behavior).
-   * Turbo is the module's `efficient` flag, on top of the speed.
+   * Turbo is the module's `efficient` flag, on top of the speed, in any mode.
    */
   async setFan(record, speed) {
     if (speed !== AC_FAN_SPEED.TURBO && !FAN_COMMANDS[speed]) {
@@ -735,16 +835,17 @@ export class Hub {
     if (!status.power) {
       throw new UserError('off', this.config.language);
     }
+    if (speed === AC_FAN_SPEED.TURBO) {
+      // Turbo is a preset of every mode (Home Assistant's "boost").
+      await this.send(record, ['turbo_on']);
+      return;
+    }
     const mode = gladysMode(status);
     if (
       (mode !== AC_MODE.COOLING && mode !== AC_MODE.FAN) ||
       (mode === AC_MODE.FAN && speed === AC_FAN_SPEED.AUTO)
     ) {
       throw new UserError('fanMode', this.config.language);
-    }
-    if (speed === AC_FAN_SPEED.TURBO) {
-      await this.send(record, ['turbo_on']);
-      return;
     }
     await this.send(
       record,
@@ -774,7 +875,9 @@ export class Hub {
     await this.setMode(record, mode, { target: Number.isFinite(value) ? value : null });
     if (isGiven(fan) && gladysFanSpeed(record.status) !== fan) {
       const allowed =
-        mode === AC_MODE.COOLING || (mode === AC_MODE.FAN && fan !== AC_FAN_SPEED.AUTO);
+        fan === AC_FAN_SPEED.TURBO ||
+        mode === AC_MODE.COOLING ||
+        (mode === AC_MODE.FAN && fan !== AC_FAN_SPEED.AUTO);
       if (allowed) {
         await this.setFan(record, fan);
       } else {
@@ -792,20 +895,28 @@ export class Hub {
   }
 
   /**
-   * Turn off every unit the user added that is on and answering. Resolves
-   * with how many were turned off; fails when one of them could not be.
+   * Turn off every unit the user added that is on. Each one not known to be
+   * lost is read first: one turned on with the remote since the last poll is
+   * turned off too. Resolves with how many were turned off; fails when one of
+   * them could not be.
    */
   async turnOffAll() {
-    const on = this.createdRecords().filter(
-      (record) => record.reachable === true && record.status?.power === 1,
-    );
-    logger.info(`Turning off ${on.length} Hisense air conditioner(s)`);
-    const results = await mapLimit(on, POLL_CONCURRENCY, (record) => this.send(record, ['off']));
+    const candidates = this.createdRecords().filter((record) => record.reachable !== false);
+    logger.info('Turning off every Hisense air conditioner');
+    const results = await mapLimit(candidates, POLL_CONCURRENCY, async (record) => {
+      record.lastStatusAt = null; // force a fresh read
+      const status = await this.current(record);
+      if (!status.power) {
+        return false;
+      }
+      await this.send(record, ['off']);
+      return true;
+    });
     const failure = results.find((result) => result.error);
     if (failure) {
       throw failure.error;
     }
-    return on.length;
+    return results.filter((result) => result.value).length;
   }
 
   /** What the Configuration screen's "Search" action reports. */

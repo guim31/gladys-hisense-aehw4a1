@@ -62,10 +62,8 @@ One device per module, named "Hisense" and its address (rename it in Gladys):
 - **Target temperature**: 16 to 32 °C, by whole degrees. Only while the unit is
   on: Gladys refuses it while the unit is off.
 - **Indoor temperature**: the room temperature the unit measures.
-- **Fan speed**: Auto, Quiet, Low, Medium, High or Turbo. Only while the unit
-  is on, in Cooling mode, or in Fan mode (every speed but Auto); in Heating
-  and Drying the unit chooses.
-- **Vertical swing** and **Horizontal swing**: fixed or swinging.
+- **Fan speed**: Auto, Quiet, Low, Medium, High or Turbo. Only while the unit is on, in Cooling mode, or in Fan mode (every speed but Auto); in Heating and Drying the unit chooses, but Turbo works in every mode.
+- **Vertical swing** and **Horizontal swing**: fixed or swinging (unit on).
 - **Energy saving**: the unit's eco preset (turns the unit on if needed).
 
 A unit displaying Fahrenheit is shown in Celsius in Gladys, and commanded in

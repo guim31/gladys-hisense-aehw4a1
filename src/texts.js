@@ -49,10 +49,10 @@ export const ERROR_TEXT = {
     es: 'El aire acondicionado está apagado: enciéndalo antes de cambiar este ajuste.',
   },
   fanMode: {
-    en: 'The fan speed can only be chosen in Cooling or Fan mode (Auto: Cooling only).',
-    fr: 'La vitesse de ventilation se choisit seulement en mode Froid ou Ventilation (Auto : Froid seulement).',
-    de: 'Die Lüftergeschwindigkeit lässt sich nur im Modus Kühlen oder Lüften wählen (Auto: nur Kühlen).',
-    es: 'La velocidad del ventilador solo se elige en modo Frío o Ventilación (Auto: solo Frío).',
+    en: 'The fan speed can only be chosen in Cooling or Fan mode (Auto: Cooling only). Turbo works in every mode.',
+    fr: 'La vitesse de ventilation se choisit seulement en mode Froid ou Ventilation (Auto : Froid seulement). Turbo marche dans tous les modes.',
+    de: 'Die Lüftergeschwindigkeit lässt sich nur im Modus Kühlen oder Lüften wählen (Auto: nur Kühlen). Turbo geht in jedem Modus.',
+    es: 'La velocidad del ventilador solo se elige en modo Frío o Ventilación (Auto: solo Frío). Turbo funciona en todos los modos.',
   },
 };
 

@@ -118,9 +118,17 @@ test('commands: a mode keeps the setpoint, and turns a unit that is off on', asy
   assert.deepEqual(unit.commands().slice(2), ['mode_dry']);
   unit.state.power = 0;
   await world.hub.pollAll();
+  // From off, after drying: the last cooling/heating setpoint comes back.
   await set(world, FEATURE_KEYS.MODE, AC_MODE.COOLING);
-  assert.deepEqual(unit.commands().slice(3), ['mode_cool', 'on']);
+  assert.deepEqual(unit.commands().slice(3), ['mode_cool', 'on', 'temp_24_C']);
   assert.equal(last(world, FEATURE_KEYS.POWER), 1);
+  assert.equal(last(world, FEATURE_KEYS.TARGET), 24);
+  await world.hub.idle();
+  // Only the remote's "off" fired it, never the commands of Gladys.
+  assert.deepEqual(
+    world.fake.sceneEvents.map((event) => event.data.change),
+    ['turned_off'],
+  );
 });
 
 test('commands: setpoint and fan speed follow the rules of the module', async (t) => {
@@ -353,4 +361,113 @@ test('a module answering garbage is reported once, without crashing', async (t) 
   t.after(() => world.stop());
   assert.equal(world.fake.discoveredDevices.length, 0);
   assert.equal(world.fake.connectionStatus.connected, false);
+});
+
+test('trigger: a unit applying a Gladys command late does not fire it', async (t) => {
+  const world = await createdWorld(t);
+  const [unit] = world.units;
+  unit.lag = true;
+  await set(world, FEATURE_KEYS.POWER, 0);
+  await set(world, FEATURE_KEYS.MODE, AC_MODE.FAN);
+  // The read-backs showed the old state; the polls now see the new one.
+  await world.hub.pollAll();
+  await world.hub.pollAll();
+  await world.hub.idle();
+  assert.equal(last(world, FEATURE_KEYS.MODE), AC_MODE.FAN);
+  assert.deepEqual(world.fake.sceneEvents, []);
+});
+
+test('trigger: a read made before a command still reports a remote change', async (t) => {
+  let clock = 1_000_000;
+  const world = await createdWorld(t, { now: () => clock });
+  const [unit] = world.units;
+  unit.state.target = 20; // with the remote, after the last poll
+  await world.hub.pollAll(); // reported: settings
+  unit.state.power = 0; // with the remote again
+  clock += 10_000;
+  const ack = await set(world, FEATURE_KEYS.SWING_VERTICAL, 1);
+  assert.equal(ack.success, false, 'the unit is off: refused');
+  await world.hub.idle();
+  assert.deepEqual(
+    world.fake.sceneEvents.map((event) => event.data.change),
+    ['settings', 'turned_off'],
+  );
+});
+
+test('turn all off: a unit turned on with the remote since the last poll is turned off', async (t) => {
+  const units = await modules({ power: 0 }, { power: 0 });
+  const world = await createdWorld(t, { units });
+  units[1].state.power = 1;
+  const ack = await world.fake.sceneAction('turn_off_all', {});
+  assert.deepEqual(ack, { success: true, data: { outputs: { count: 1 } } });
+  assert.equal(units[1].state.power, 0);
+  assert.deepEqual(units[0].commands(), []);
+});
+
+test('turbo works in every mode, the other speeds only in cooling and fan', async (t) => {
+  const units = await modules({ mode: AC_MODES.HEAT, wind: WIND.AUTO_HEAT });
+  const world = await createdWorld(t, { units });
+  assert.equal((await set(world, FEATURE_KEYS.FAN, AC_FAN_SPEED.TURBO)).success, true);
+  assert.deepEqual(units[0].commands(), ['turbo_on']);
+  assert.equal(last(world, FEATURE_KEYS.FAN), AC_FAN_SPEED.TURBO);
+});
+
+test('an address that did not answer at start is tried again by the timer', async (t) => {
+  const unit = new FakeModule(HOST);
+  const world = await createWorld({ units: [unit] });
+  t.after(() => world.stop());
+  assert.equal(world.fake.discoveredDevices.length, 0);
+  await unit.listen();
+  for (let cycle = 0; cycle < 5; cycle += 1) {
+    await world.hub.pollAll();
+  }
+  assert.equal(world.fake.discoveredDevices.length, 1);
+});
+
+test('a garbled answer is retried, never published', async (t) => {
+  const world = await createdWorld(t);
+  const [unit] = world.units;
+  unit.state.indoor = 30;
+  unit.garble = 1;
+  await world.hub.pollAll();
+  assert.equal(last(world, FEATURE_KEYS.INDOOR), 30, 'the retry read it');
+  unit.state.indoor = 31;
+  unit.garble = 5;
+  await world.hub.pollAll();
+  assert.equal(last(world, FEATURE_KEYS.INDOOR), 30, 'garbled answers are not published');
+});
+
+test('search: a network given that holds no module is a failure, even with known units', async (t) => {
+  const world = await createWorld();
+  t.after(() => world.stop());
+  const ack = await world.fake.action('search', { network: '198.51.100.0/30' });
+  assert.equal(ack.success, false);
+  assert.match(ack.error.en, /198\.51\.100\.0\/30 searched: 0 module\(s\) found/);
+});
+
+test('a failed first start is completed at the next connection, timers included', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const units = await modules({});
+  const world = await createWorld({ units, connect: false, timers: true });
+  t.after(() => world.stop());
+  const original = world.gladys.publishDiscoveredDevices.bind(world.gladys);
+  let fail = true;
+  world.gladys.publishDiscoveredDevices = async (devices) => {
+    if (fail) {
+      throw new Error('Gladys busy');
+    }
+    return original(devices);
+  };
+  await world.gladys.connect();
+  await world.app.ready;
+  assert.equal(world.fake.discoveredDevices.length, 0);
+  fail = false;
+  world.gladys.emit('connected');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(world.fake.discoveredDevices.length, 1);
+  await createAll(world);
+  units[0].state.indoor = 21;
+  t.mock.timers.tick(30_000);
+  await world.hub.idle();
+  assert.equal(last(world, FEATURE_KEYS.INDOOR), 21);
 });

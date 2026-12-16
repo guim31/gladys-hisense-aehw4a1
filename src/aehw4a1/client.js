@@ -11,6 +11,7 @@ import { connect as netConnect } from 'node:net';
 import {
   PORT,
   commandFrame,
+  frameType,
   isAnswer,
   parseStatus,
   parseVersion,
@@ -33,10 +34,36 @@ const MAX_ANSWER = 4096;
 
 /** A failed exchange: `kind` is unreachable, timeout or bad-answer. */
 export class ModuleError extends Error {
-  constructor(kind, message) {
+  constructor(kind, message, { retry = false } = {}) {
     super(message);
     this.name = 'ModuleError';
     this.kind = kind;
+    // A corrupted answer is worth another try; a foreign service is not.
+    this.retry = retry;
+  }
+}
+
+/** A garbled answer (bad checksum): retried like a missing one. */
+class GarbledAnswer extends Error {}
+
+/**
+ * The first frame of type `type` in `bytes`, skipping the others; null while
+ * incomplete. A frame with a wrong checksum is refused.
+ */
+function findFrame(bytes, accept) {
+  let rest = bytes;
+  for (;;) {
+    const found = readFrame(rest);
+    if (!found) {
+      return null;
+    }
+    if (accept(found.frame)) {
+      if (!found.checksumOk) {
+        throw new GarbledAnswer('wrong checksum');
+      }
+      return found.frame;
+    }
+    rest = rest.subarray(found.end);
   }
 }
 
@@ -113,7 +140,11 @@ export class Aehw4a1Client {
         try {
           value = complete(received);
         } catch (err) {
-          finish(new ModuleError('bad-answer', `${host}: ${err.message}`));
+          finish(
+            new ModuleError('bad-answer', `${host}: ${err.message}`, {
+              retry: err instanceof GarbledAnswer,
+            }),
+          );
           return;
         }
         if (value !== null) {
@@ -140,7 +171,11 @@ export class Aehw4a1Client {
               return;
             }
           } catch (err) {
-            finish(new ModuleError('bad-answer', `${host}: ${err.message}`));
+            finish(
+              new ModuleError('bad-answer', `${host}: ${err.message}`, {
+                retry: err instanceof GarbledAnswer,
+              }),
+            );
             return;
           }
         }
@@ -154,48 +189,66 @@ export class Aehw4a1Client {
     });
   }
 
-  /** A request, retried on a lost connection or a missing answer. */
-  async request(host, payload, complete, { attempts = this.timings.attempts } = {}) {
-    return this.queue(host, async () => {
-      let lastError;
-      for (let attempt = 0; attempt < attempts; attempt += 1) {
-        if (attempt > 0) {
-          await sleep(this.timings.retryDelayMs);
-        }
-        try {
-          return await this.exchange(host, payload, complete, this.timings);
-        } catch (err) {
-          lastError = err;
-          if (err.kind === 'bad-answer') {
-            break;
-          }
+  /** One request (not queued), retried on a lost connection or a missing or garbled answer. */
+  async attempt(host, payload, complete, attempts = this.timings.attempts) {
+    let lastError;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      if (attempt > 0) {
+        await sleep(this.timings.retryDelayMs);
+      }
+      try {
+        return await this.exchange(host, payload, complete, this.timings);
+      } catch (err) {
+        lastError = err;
+        if (err.kind === 'bad-answer' && !err.retry) {
+          break;
         }
       }
-      throw lastError;
-    });
+    }
+    throw lastError;
+  }
+
+  /** A request, queued behind the others to the same module. */
+  request(host, payload, complete, { attempts } = {}) {
+    return this.queue(host, () => this.attempt(host, payload, complete, attempts));
   }
 
   /** The full status of the unit (parseStatus fields). */
-  status(host) {
-    return this.request(host, statusRequest(), (bytes) => {
-      const found = readFrame(bytes);
-      return found ? parseStatus(found.frame) : null;
-    });
+  status(host, { attempts } = {}) {
+    return this.request(
+      host,
+      statusRequest(),
+      (bytes) => {
+        const found = findFrame(bytes, (frame) => isAnswer(frame) && frameType(frame) === '102_0');
+        return found ? parseStatus(found) : null;
+      },
+      { attempts },
+    );
   }
 
-  /** Send a fixed command (`on`, `mode_cool`...) or a setpoint `{ target, fahrenheit }`. */
-  command(host, command) {
+  /** Arguments of attempt() for a command. */
+  commandRequest(command) {
     const payload =
       typeof command === 'string'
         ? commandFrame(command)
         : targetFrame(command.target, command.fahrenheit);
-    return this.request(host, payload, (bytes) => {
-      const found = readFrame(bytes);
-      if (!found) {
-        return null;
-      }
-      if (!isAnswer(found.frame)) {
-        throw new Error('unexpected frame in answer to a command');
+    // Any frame from the module acknowledges (what a real module answers is
+    // not documented); our own frames echoed back would not start `01 40`.
+    return [payload, (bytes) => (findFrame(bytes, isAnswer) ? true : null)];
+  }
+
+  /** Send a fixed command (`on`, `mode_cool`...) or a setpoint `{ target, fahrenheit }`. */
+  command(host, command) {
+    const [payload, complete] = this.commandRequest(command);
+    return this.request(host, payload, complete);
+  }
+
+  /** Several commands in a row, as one queued task: nothing slips in between. */
+  commands(host, commands) {
+    return this.queue(host, async () => {
+      for (const command of commands) {
+        const [payload, complete] = this.commandRequest(command);
+        await this.attempt(host, payload, complete);
       }
       return true;
     });

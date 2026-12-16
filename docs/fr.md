@@ -68,10 +68,8 @@ dans Gladys) :
 - **Température intérieure** : la température de la pièce mesurée par
   l'appareil.
 - **Vitesse de ventilation** : Auto, Silencieux, Basse, Moyenne, Haute ou
-  Turbo. Seulement quand l'appareil est allumé, en mode Froid, ou en mode
-  Ventilation (toutes sauf Auto) ; en Chaud et en Déshumidification,
-  l'appareil choisit.
-- **Balayage vertical** et **Balayage horizontal** : fixe ou balayage.
+  Turbo. Seulement quand l'appareil est allumé, en mode Froid, ou en mode Ventilation (toutes sauf Auto) ; en Chaud et en Déshumidification, l'appareil choisit, mais Turbo marche dans tous les modes.
+- **Balayage vertical** et **Balayage horizontal** : fixe ou balayage (appareil allumé).
 - **Économie d'énergie** : le préréglage éco de l'appareil (l'allume si
   besoin).
 

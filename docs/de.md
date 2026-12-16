@@ -67,9 +67,8 @@ um):
   Gerät: Gladys lehnt sie ab, wenn es aus ist.
 - **Innentemperatur**: die vom Gerät gemessene Raumtemperatur.
 - **Lüftergeschwindigkeit**: Auto, Leise, Niedrig, Mittel, Hoch oder Turbo.
-  Nur bei eingeschaltetem Gerät, im Modus Kühlen oder im Modus Lüften (alle
-  außer Auto); beim Heizen und Entfeuchten wählt das Gerät.
-- **Vertikale Lamellen** und **Horizontale Lamellen**: fest oder schwenkend.
+  Nur bei eingeschaltetem Gerät, im Modus Kühlen oder im Modus Lüften (alle außer Auto); beim Heizen und Entfeuchten wählt das Gerät, aber Turbo geht in jedem Modus.
+- **Vertikale Lamellen** und **Horizontale Lamellen**: fest oder schwenkend (Gerät eingeschaltet).
 - **Energiesparen**: die Eco-Voreinstellung des Geräts (schaltet es bei Bedarf
   ein).
 

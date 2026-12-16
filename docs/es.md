@@ -69,9 +69,8 @@ nombre en Gladys):
 - **Temperatura interior**: la temperatura de la habitación que mide el
   equipo.
 - **Velocidad del ventilador**: Auto, Silencioso, Baja, Media, Alta o Turbo.
-  Solo con el equipo encendido, en modo Frío, o en modo Ventilación (todas
-  salvo Auto); en Calor y Deshumidificación elige el equipo.
-- **Oscilación vertical** y **Oscilación horizontal**: fija u oscilación.
+  Solo con el equipo encendido, en modo Frío, o en modo Ventilación (todas salvo Auto); en Calor y Deshumidificación elige el equipo, pero Turbo funciona en todos los modos.
+- **Oscilación vertical** y **Oscilación horizontal**: fija u oscilación (equipo encendido).
 - **Ahorro de energía**: el preajuste eco del equipo (lo enciende si hace
   falta).
 

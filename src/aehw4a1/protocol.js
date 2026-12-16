@@ -120,7 +120,7 @@ export function targetFrame(value, fahrenheit = false) {
 /**
  * Look for one complete frame in what the module sent so far.
  * @param {Buffer} buffer
- * @returns {{ frame: Buffer, checksumOk: boolean } | null} the frame without
+ * @returns {{ frame: Buffer, checksumOk: boolean, end: number } | null} the frame without
  *   its escapes (start and end included), or null when it is not complete yet
  */
 export function readFrame(buffer) {
@@ -128,6 +128,7 @@ export function readFrame(buffer) {
   if (start < 0) {
     return null;
   }
+  // `end`: index in `buffer` just after the frame (where the next one may start).
   const bytes = [...START];
   for (let i = start + 2; i < buffer.length; i += 1) {
     const byte = buffer[i];
@@ -143,7 +144,7 @@ export function readFrame(buffer) {
       bytes.push(...END);
       const body = bytes.slice(2, -4);
       const checksum = (bytes[bytes.length - 4] << 8) | bytes[bytes.length - 3];
-      return { frame: Buffer.from(bytes), checksumOk: sum16(body) === checksum };
+      return { frame: Buffer.from(bytes), checksumOk: sum16(body) === checksum, end: i + 2 };
     }
     // A doubled 0xF4 is one data byte (any other follower is kept as is).
     bytes.push(byte);
