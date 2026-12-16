@@ -1,177 +1,585 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "Hisense AEH-W4A1",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Hisense air conditioners with the AEH-W4A1 Wi-Fi module, locally: mode, setpoint, fan, swing.",
+    "fr": "Climatiseurs Hisense avec module Wi-Fi AEH-W4A1, en local : mode, consigne, ventilation.",
+    "de": "Hisense-Klimageräte mit WLAN-Modul AEH-W4A1, lokal: Modus, Solltemperatur, Lüfter.",
+    "es": "Aires acondicionados Hisense con módulo wifi AEH-W4A1, en local: modo, temperatura, ventilador."
   },
   "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
+  "docker_image": "ghcr.io/guim31/gladys-hisense-aehw4a1:1.0.0",
   "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "cover_image": "https://raw.githubusercontent.com/guim31/gladys-hisense-aehw4a1/main/cover.png",
+  "categories": ["climate"],
+  "transports": ["local"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Finding your air conditioners",
+        "fr": "Trouver vos climatiseurs",
+        "de": "Deine Klimageräte finden",
+        "es": "Encontrar sus aires acondicionados"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Hisense units (and OEM brands) with an AEH-W4A1 Wi-Fi module. Enter their IP addresses below, or use \"Search on the network\" at the bottom of this page. Reserve each address in your router: Gladys knows a unit by its address. Recent ConnectLife units use another protocol.",
+        "fr": "Climatiseurs Hisense (et marques associées) à module Wi-Fi AEH-W4A1. Saisissez leurs adresses IP ci-dessous, ou utilisez « Chercher sur le réseau » en bas de page. Réservez chaque adresse dans votre box : Gladys reconnaît un appareil à son adresse.",
+        "de": "Hisense-Geräte (und Partnermarken) mit WLAN-Modul AEH-W4A1. Gib unten ihre IP-Adressen ein oder nutze „Im Netzwerk suchen“ unten auf der Seite. Reserviere jede Adresse in deinem Router: Gladys erkennt ein Gerät an seiner Adresse.",
+        "es": "Equipos Hisense (y marcas asociadas) con módulo wifi AEH-W4A1. Introduzca sus direcciones IP a continuación o use «Buscar en la red» al final de la página. Reserve cada dirección en su router: Gladys reconoce un equipo por su dirección."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://github.com/guim31/gladys-hisense-aehw4a1/blob/main/docs/en.md",
+          "label": {
+            "en": "Setup guide",
+            "fr": "Guide d'installation",
+            "de": "Einrichtungsanleitung",
+            "es": "Guía de instalación"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "hosts",
+      "type": "string",
+      "label": {
+        "en": "IP addresses of the air conditioners",
+        "fr": "Adresses IP des climatiseurs",
+        "de": "IP-Adressen der Klimageräte",
+        "es": "Direcciones IP de los aires acondicionados"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
-    },
-    {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
       "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+        "en": "Separated by commas. TCP port 8888 of each module must be reachable from Gladys.",
+        "fr": "Séparées par des virgules. Le port TCP 8888 de chaque module doit être joignable depuis Gladys.",
+        "de": "Durch Kommas getrennt. Der TCP-Port 8888 jedes Moduls muss von Gladys aus erreichbar sein.",
+        "es": "Separadas por comas. El puerto TCP 8888 de cada módulo debe ser accesible desde Gladys."
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
+      "placeholder": {
+        "en": "e.g. 192.168.1.60, 192.168.1.61",
+        "fr": "ex. 192.168.1.60, 192.168.1.61",
+        "de": "z. B. 192.168.1.60, 192.168.1.61",
+        "es": "p. ej. 192.168.1.60, 192.168.1.61"
+      },
       "required": false,
-      "default": "celsius",
+      "default": ""
+    },
+    {
+      "key": "poll_interval",
+      "type": "select",
+      "label": {
+        "en": "Refresh interval",
+        "fr": "Intervalle de rafraîchissement",
+        "de": "Aktualisierungsintervall",
+        "es": "Intervalo de actualización"
+      },
+      "description": {
+        "en": "How often each air conditioner is read, to follow the changes made with its remote control or the app.",
+        "fr": "Fréquence de lecture de chaque climatiseur, pour suivre les changements faits avec sa télécommande ou l'application.",
+        "de": "Wie oft jedes Klimagerät gelesen wird, um Änderungen über die Fernbedienung oder die App zu verfolgen.",
+        "es": "Frecuencia de lectura de cada aire acondicionado, para seguir los cambios hechos con su mando o la aplicación."
+      },
+      "required": false,
+      "default": "30",
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "10",
+          "label": {
+            "en": "10 seconds",
+            "fr": "10 secondes",
+            "de": "10 Sekunden",
+            "es": "10 segundos"
+          }
+        },
+        {
+          "value": "15",
+          "label": {
+            "en": "15 seconds",
+            "fr": "15 secondes",
+            "de": "15 Sekunden",
+            "es": "15 segundos"
+          }
+        },
+        {
+          "value": "30",
+          "label": {
+            "en": "30 seconds",
+            "fr": "30 secondes",
+            "de": "30 Sekunden",
+            "es": "30 segundos"
+          }
+        },
+        {
+          "value": "60",
+          "label": {
+            "en": "60 seconds",
+            "fr": "60 secondes",
+            "de": "60 Sekunden",
+            "es": "60 segundos"
+          }
+        }
       ]
     },
     {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "key": "language",
+      "type": "select",
+      "label": {
+        "en": "Language of the device names",
+        "fr": "Langue des noms d'appareils",
+        "de": "Sprache der Gerätenamen",
+        "es": "Idioma de los nombres de dispositivos"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "Names given to the features of new devices (Mode, Fan speed, Energy saving...).",
+        "fr": "Noms donnés aux fonctionnalités des nouveaux appareils (Mode, Vitesse de ventilation, Économie d'énergie…).",
+        "de": "Namen der Funktionen neuer Geräte (Modus, Lüftergeschwindigkeit, Energiesparen…).",
+        "es": "Nombres de las funciones de los nuevos dispositivos (Modo, Velocidad del ventilador, Ahorro de energía…)."
       },
       "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "default": "fr",
+      "options": [
+        {
+          "value": "en",
+          "label": {
+            "en": "English",
+            "fr": "Anglais",
+            "de": "Englisch",
+            "es": "Inglés"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "en": "French",
+            "fr": "Français",
+            "de": "Französisch",
+            "es": "Francés"
+          }
+        },
+        {
+          "value": "de",
+          "label": {
+            "en": "German",
+            "fr": "Allemand",
+            "de": "Deutsch",
+            "es": "Alemán"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "en": "Spanish",
+            "fr": "Espagnol",
+            "de": "Spanisch",
+            "es": "Español"
+          }
+        }
+      ]
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
+      "key": "search",
+      "label": {
+        "en": "Search on the network",
+        "fr": "Chercher sur le réseau",
+        "de": "Im Netzwerk suchen",
+        "es": "Buscar en la red"
+      },
+      "description": {
+        "en": "Asks every address of the network whether it is an AEH-W4A1 module, then offers the units found in the Discovery tab.",
+        "fr": "Demande à chaque adresse du réseau si c'est un module AEH-W4A1, puis propose les climatiseurs trouvés dans l'onglet Découverte.",
+        "de": "Fragt jede Adresse des Netzwerks, ob sie ein AEH-W4A1-Modul ist, und bietet die gefundenen Geräte im Tab „Entdecken“ an.",
+        "es": "Pregunta a cada dirección de la red si es un módulo AEH-W4A1 y luego ofrece los equipos encontrados en la pestaña Descubrimiento."
+      },
+      "timeout_seconds": 120,
       "fields": [
         {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
+          "key": "network",
+          "type": "string",
+          "label": {
+            "en": "Network to search",
+            "fr": "Réseau à parcourir",
+            "de": "Zu durchsuchendes Netzwerk",
+            "es": "Red que desea explorar"
+          },
+          "description": {
+            "en": "Optional. Empty: the /24 network of the addresses entered above. From /22 to /30.",
+            "fr": "Facultatif. Vide : le réseau /24 des adresses saisies plus haut. De /22 à /30.",
+            "de": "Optional. Leer: das /24-Netzwerk der oben eingegebenen Adressen. Von /22 bis /30.",
+            "es": "Opcional. Vacío: la red /24 de las direcciones introducidas arriba. De /22 a /30."
+          },
+          "placeholder": {
+            "en": "e.g. 192.168.1.0/24",
+            "fr": "ex. 192.168.1.0/24",
+            "de": "z. B. 192.168.1.0/24",
+            "es": "p. ej. 192.168.1.0/24"
+          },
+          "required": false
         }
       ]
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "changed_outside_gladys",
+      "label": {
+        "en": "Air conditioner changed outside Gladys",
+        "fr": "Climatiseur modifié hors de Gladys",
+        "de": "Klimagerät außerhalb von Gladys geändert",
+        "es": "Aire acondicionado cambiado fuera de Gladys"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "Someone turned a Hisense air conditioner on or off, or changed its mode or setpoint, with the remote control or the app. Commands from Gladys never fire it.",
+        "fr": "Quelqu'un a allumé ou éteint un climatiseur Hisense, ou changé son mode ou sa consigne, avec la télécommande ou l'application. Les commandes de Gladys ne le déclenchent jamais.",
+        "de": "Jemand hat ein Hisense-Klimagerät mit der Fernbedienung oder der App ein- oder ausgeschaltet oder Modus oder Solltemperatur geändert. Befehle von Gladys lösen ihn nie aus.",
+        "es": "Alguien ha encendido o apagado un aire acondicionado Hisense, o cambiado su modo o su temperatura, con el mando o la aplicación. Las órdenes de Gladys nunca lo activan."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": {
+            "en": "Air conditioner",
+            "fr": "Climatiseur",
+            "de": "Klimagerät",
+            "es": "Aire acondicionado"
+          }
         },
         {
-          "key": "target",
+          "key": "change",
           "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "label": {
+            "en": "Change",
+            "fr": "Changement",
+            "de": "Änderung",
+            "es": "Cambio"
+          },
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "turned_on",
+              "label": {
+                "en": "Turned on",
+                "fr": "Allumé",
+                "de": "Eingeschaltet",
+                "es": "Encendido"
+              }
+            },
+            {
+              "value": "turned_off",
+              "label": {
+                "en": "Turned off",
+                "fr": "Éteint",
+                "de": "Ausgeschaltet",
+                "es": "Apagado"
+              }
+            },
+            {
+              "value": "settings",
+              "label": {
+                "en": "Mode or setpoint changed",
+                "fr": "Mode ou consigne changé",
+                "de": "Modus oder Solltemperatur geändert",
+                "es": "Modo o temperatura cambiados"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "change",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "Change (turned_on, turned_off, settings)",
+            "fr": "Changement (turned_on, turned_off, settings)",
+            "de": "Änderung (turned_on, turned_off, settings)",
+            "es": "Cambio (turned_on, turned_off, settings)"
+          }
+        },
+        {
+          "key": "power",
+          "type": "string",
+          "label": {
+            "en": "Power (on, off)",
+            "fr": "Marche (on, off)",
+            "de": "Betrieb (on, off)",
+            "es": "Encendido (on, off)"
+          }
+        },
+        {
+          "key": "mode",
+          "type": "string",
+          "label": {
+            "en": "Mode (cool, heat, dry, fan)",
+            "fr": "Mode (cool, heat, dry, fan)",
+            "de": "Modus (cool, heat, dry, fan)",
+            "es": "Modo (cool, heat, dry, fan)"
+          }
+        },
+        {
+          "key": "target_temperature",
+          "type": "number",
+          "label": {
+            "en": "Setpoint (°C)",
+            "fr": "Consigne (°C)",
+            "de": "Solltemperatur (°C)",
+            "es": "Temperatura objetivo (°C)"
+          }
+        },
+        {
+          "key": "indoor_temperature",
+          "type": "number",
+          "label": {
+            "en": "Indoor temperature (°C)",
+            "fr": "Température intérieure (°C)",
+            "de": "Innentemperatur (°C)",
+            "es": "Temperatura interior (°C)"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "apply_settings",
+      "label": {
+        "en": "Turn on with settings",
+        "fr": "Allumer avec des réglages",
+        "de": "Mit Einstellungen einschalten",
+        "es": "Encender con ajustes"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Turns the air conditioner on with a mode, and optionally a setpoint and a fan speed, in the order the unit accepts them.",
+        "fr": "Allume le climatiseur avec un mode, et si besoin une consigne et une vitesse de ventilation, dans l'ordre que l'appareil accepte.",
+        "de": "Schaltet das Klimagerät mit einem Modus und optional Solltemperatur und Lüftergeschwindigkeit ein, in der Reihenfolge, die das Gerät annimmt.",
+        "es": "Enciende el aire acondicionado con un modo y, si lo desea, una temperatura y una velocidad del ventilador, en el orden que el equipo acepta."
+      },
+      "timeout_seconds": 20,
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "Air conditioner",
+            "fr": "Climatiseur",
+            "de": "Klimagerät",
+            "es": "Aire acondicionado"
+          },
           "required": true
+        },
+        {
+          "key": "mode",
+          "type": "select",
+          "label": {
+            "en": "Mode",
+            "fr": "Mode",
+            "de": "Modus",
+            "es": "Modo"
+          },
+          "required": true,
+          "options": [
+            {
+              "value": "cool",
+              "label": {
+                "en": "Cooling",
+                "fr": "Froid",
+                "de": "Kühlen",
+                "es": "Frío"
+              }
+            },
+            {
+              "value": "heat",
+              "label": {
+                "en": "Heating",
+                "fr": "Chaud",
+                "de": "Heizen",
+                "es": "Calor"
+              }
+            },
+            {
+              "value": "dry",
+              "label": {
+                "en": "Drying",
+                "fr": "Déshumidification",
+                "de": "Entfeuchten",
+                "es": "Deshumidificación"
+              }
+            },
+            {
+              "value": "fan",
+              "label": {
+                "en": "Fan only",
+                "fr": "Ventilation",
+                "de": "Lüften",
+                "es": "Ventilación"
+              }
+            }
+          ]
+        },
+        {
+          "key": "target_temperature",
+          "type": "number",
+          "label": {
+            "en": "Setpoint (16-32 °C, optional)",
+            "fr": "Consigne (16-32 °C, facultatif)",
+            "de": "Solltemperatur (16-32 °C, optional)",
+            "es": "Temperatura objetivo (16-32 °C, opcional)"
+          },
+          "required": false,
+          "min": 16,
+          "max": 32
+        },
+        {
+          "key": "fan_speed",
+          "type": "select",
+          "label": {
+            "en": "Fan speed (optional)",
+            "fr": "Vitesse de ventilation (facultatif)",
+            "de": "Lüftergeschwindigkeit (optional)",
+            "es": "Velocidad del ventilador (opcional)"
+          },
+          "required": false,
+          "options": [
+            {
+              "value": "auto",
+              "label": {
+                "en": "Auto",
+                "fr": "Auto",
+                "de": "Auto",
+                "es": "Auto"
+              }
+            },
+            {
+              "value": "quiet",
+              "label": {
+                "en": "Quiet",
+                "fr": "Silencieux",
+                "de": "Leise",
+                "es": "Silencioso"
+              }
+            },
+            {
+              "value": "low",
+              "label": {
+                "en": "Low",
+                "fr": "Basse",
+                "de": "Niedrig",
+                "es": "Baja"
+              }
+            },
+            {
+              "value": "medium",
+              "label": {
+                "en": "Medium",
+                "fr": "Moyenne",
+                "de": "Mittel",
+                "es": "Media"
+              }
+            },
+            {
+              "value": "high",
+              "label": {
+                "en": "High",
+                "fr": "Haute",
+                "de": "Hoch",
+                "es": "Alta"
+              }
+            },
+            {
+              "value": "turbo",
+              "label": {
+                "en": "Turbo",
+                "fr": "Turbo",
+                "de": "Turbo",
+                "es": "Turbo"
+              }
+            }
+          ],
+          "description": {
+            "en": "Cooling: every speed. Fan only: every speed but Auto. Other modes: the unit chooses.",
+            "fr": "Froid : toutes les vitesses. Ventilation : toutes sauf Auto. Autres modes : l'appareil choisit.",
+            "de": "Kühlen: alle Stufen. Lüften: alle außer Auto. Andere Modi: Das Gerät wählt.",
+            "es": "Frío: todas las velocidades. Ventilación: todas salvo Auto. Otros modos: el equipo elige."
+          }
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "key": "indoor_temperature",
+          "type": "number",
+          "label": {
+            "en": "Indoor temperature (°C)",
+            "fr": "Température intérieure (°C)",
+            "de": "Innentemperatur (°C)",
+            "es": "Temperatura interior (°C)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "turn_off_all",
+      "label": {
+        "en": "Turn off every air conditioner",
+        "fr": "Éteindre tous les climatiseurs",
+        "de": "Alle Klimageräte ausschalten",
+        "es": "Apagar todos los aires acondicionados"
+      },
+      "description": {
+        "en": "Turns off every Hisense air conditioner added to Gladys that is on, including the ones added after the scene was written.",
+        "fr": "Éteint tous les climatiseurs Hisense ajoutés à Gladys qui sont allumés, y compris ceux ajoutés après l'écriture de la scène.",
+        "de": "Schaltet alle eingeschalteten Hisense-Klimageräte in Gladys aus, auch die, die nach dem Erstellen der Szene hinzugefügt wurden.",
+        "es": "Apaga todos los aires acondicionados Hisense añadidos a Gladys que estén encendidos, incluidos los añadidos después de crear la escena."
+      },
+      "timeout_seconds": 30,
+      "outputs": [
+        {
+          "key": "count",
+          "type": "number",
+          "label": {
+            "en": "Air conditioners turned off",
+            "fr": "Climatiseurs éteints",
+            "de": "Ausgeschaltete Klimageräte",
+            "es": "Aires acondicionados apagados"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "overview",
+      "label": {
+        "en": "Air conditioners",
+        "fr": "Climatiseurs",
+        "de": "Klimageräte",
+        "es": "Aires acondicionados"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Every Hisense air conditioner at a glance (mode, setpoint, room), and a button to turn all off.",
+        "fr": "Tous les climatiseurs Hisense d'un coup d'œil (mode, consigne) et un bouton Tout éteindre.",
+        "de": "Alle Hisense-Klimageräte auf einen Blick (Modus, Solltemperatur), dazu eine Taste zum Ausschalten.",
+        "es": "Todos los aires acondicionados Hisense de un vistazo (modo, temperatura) y un botón para apagarlos."
+      },
+      "icon": "wind",
+      "action_timeout_seconds": 30,
+      "settings": [
+        {
+          "key": "show_all_off",
+          "type": "boolean",
+          "label": {
+            "en": "Show the \"Turn all off\" button",
+            "fr": "Afficher le bouton « Tout éteindre »",
+            "de": "Taste „Alle ausschalten“ anzeigen",
+            "es": "Mostrar el botón «Apagar todos»"
+          },
+          "default": true
+        }
+      ]
     }
   ]
 }

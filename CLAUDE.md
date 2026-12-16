@@ -32,15 +32,20 @@ pushing.
 
 ```
 index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
+src/app.js                        registers every SDK handler on the hub (tests use it too)
+src/hub.js                        known modules, polling timer, states, commands, trigger, search
+src/devices.js                    module -> Gladys device (features, names, values, commands)
+src/aehw4a1/protocol.js           frames (pyaehw4a1 bytes), escaping, status bit field, AT probe
+src/aehw4a1/client.js             TCP exchanges on port 8888, queued per module, retries
+src/discovery.js                  network expansion (/22-/30) and mapLimit for the search
 src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
-src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
-gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
+src/widgets.js                    dashboard widget `overview`
+src/texts.js                      connection, error and search texts (4 languages)
+src/config.js, src/store.js       config normalization; /data/hisense-aehw4a1.json (search results)
+gladys-assistant-integration.json manifest
+docs/{en,fr,de,es}.md             user documentation, re-hosted by Gladys
+test/                             node --test; fake modules on real local TCP sockets
+test/fixtures/pyaehw4a1/          the library's frames, as hex (Apache-2.0)
 .github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
 ```
 
@@ -259,3 +264,30 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
 - Docs `en`, `fr`, `de`, `es` avec les mêmes sections.
 - Chauffe, ouverture, sécurité : ne rien rendre pilotable « comme un thermostat » ou par un assistant
   vocal quand une erreur serait dangereuse (leçon d'OctoPrint).
+
+## Hisense AEH-W4A1 (cette intégration)
+
+- Protocole de [pyaehw4a1](https://github.com/bannhead/pyaehw4a1) 0.3.9 (dernier commit 2020) : TCP 8888, une
+  connexion courte par échange, `AT+XMV` comme sonde, trames `F4 F5 <corps> <somme 16 bits> F4 FB`. Les octets
+  envoyés sont **ceux de la bibliothèque**, vérifiés un par un par `test/protocol.test.js` contre
+  `test/fixtures/pyaehw4a1/commands.json` : ne pas « simplifier » les corps de commande.
+- **Échappement** : un `0xF4` dans le corps ou la somme est doublé. Seule preuve : la trame 16 °C de pyaehw4a1
+  (somme `0x01F4` envoyée `01 F4 F4`), qui ressemble à une faute de frappe mais n'en est pas une. Les réponses
+  sont déséchappées à la lecture (la bibliothèque ne le fait pas).
+- Dans les commandes (type 101), chaque champ porte un drapeau « à changer » dans son bit faible (valeur v envoyée
+  2v + 1, 0 = inchangé). Les commandes de mode portent une consigne par défaut (26 °C froid, 23 °C chaud,
+  25 °C ventilation et déshumidification) : le hub renvoie la consigne précédente après un changement de mode.
+- Statut (type 102/0) : décalages de bits de `responses.py`, bit 1 = bit de poids fort du premier octet de données
+  (octet 16 de la trame). Correspondances de Home Assistant : mode 0 ventilation, 1 chaud, 2 froid, 3 sec ;
+  vent 0/1 auto, 2 muet, 4 bas, 6 moyen, 8 haut ; turbo = `efficient`, éco = `low_electricity`.
+- Règles de Home Assistant reprises : consigne et ventilation refusées appareil éteint, ventilation seulement en
+  froid ou ventilation (pas d'auto en ventilation). Le reste du statut (sommeil, minuteries, extérieur, énergie)
+  n'est pas publié : décodage non fiable.
+- **Aucun identifiant matériel** dans le protocole : l'appareil est clé sur l'adresse IP (`192-0-2-10`), comme
+  Home Assistant. La réponse d'un vrai module à une commande n'est pas documentée : toute trame `01 40` vaut
+  accusé, puis le statut est relu.
+- La découverte médiée du cœur n'a pas de balayage TCP : l'action « Chercher sur le réseau » sonde elle-même
+  chaque adresse d'un réseau /22 à /30 (champ facultatif ; vide = les /24 des adresses connues), 64 à la fois.
+- Tests : `test/helpers/fakeModule.js` est un vrai serveur TCP local qui reconnaît les trames de la bibliothèque
+  et répond par un statut construit avec les mêmes décalages (fixtures synthétiques : aucune capture réelle
+  publiée).

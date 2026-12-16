@@ -7,10 +7,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { DEVICE_BLUEPRINTS, SCENE_TRIGGER_KEYS } from '../src/devices/index.js';
-import { SCENE_ACTIONS } from '../src/scenes.js';
+import { DEFAULT_CONFIG, LANGUAGES, POLL_INTERVALS } from '../src/config.js';
+import { CHANGES, TRIGGER, WIDGET_KEY } from '../src/hub.js';
+import { FAN_OPTIONS, MODE_OPTIONS, SCENE_ACTIONS } from '../src/scenes.js';
 import { WIDGETS } from '../src/widgets.js';
-import { DEFAULT_CONFIG } from '../src/config.js';
+import { TARGET_MAX, TARGET_MIN } from '../src/aehw4a1/protocol.js';
+import { createWorld } from './helpers/world.js';
 
 const manifest = JSON.parse(
   await readFile(new URL('../gladys-assistant-integration.json', import.meta.url), 'utf8'),
@@ -28,9 +30,6 @@ const allFields = [
   ].flatMap((item) => item.fields ?? []),
   ...(manifest.widgets ?? []).flatMap((widget) => widget.settings ?? []),
 ];
-
-// Actions registered outside the blueprints (see index.js).
-const REGISTRY_LEVEL_ACTIONS = ['identify'];
 
 // Manifest fields older Gladys releases reject as unknown, with the first
 // release accepting them. The store validator refuses a manifest whose
@@ -57,14 +56,32 @@ function isAtLeast(version, required) {
   return true;
 }
 
-test('every manifest action has a registered handler', () => {
-  const handled = new Set([
-    ...DEVICE_BLUEPRINTS.flatMap((bp) => Object.keys(bp.actions ?? {})),
-    ...REGISTRY_LEVEL_ACTIONS,
-  ]);
-  for (const action of manifest.actions ?? []) {
-    assert.ok(handled.has(action.key), `manifest action "${action.key}" has no handler`);
-  }
+test('identity: name, image, cover, local transport, climate, no mediated discovery', () => {
+  assert.equal(manifest.name, 'Hisense AEH-W4A1');
+  assert.equal(manifest.type, 'device');
+  assert.match(manifest.docker_image, /^ghcr\.io\/guim31\/gladys-hisense-aehw4a1:/);
+  assert.equal(
+    manifest.cover_image,
+    'https://raw.githubusercontent.com/guim31/gladys-hisense-aehw4a1/main/cover.png',
+  );
+  assert.deepEqual(manifest.transports, ['local']);
+  assert.deepEqual(manifest.categories, ['climate']);
+  // The modules answer no broadcast: the search is a TCP probe from the container.
+  assert.equal(manifest.network_discovery, undefined);
+});
+
+test('every manifest action has a handler', async (t) => {
+  const world = await createWorld();
+  t.after(() => world.stop());
+  assert.deepEqual(keysOf(manifest.actions), ['search']);
+  const [search] = manifest.actions;
+  // Gladys 5.x applies no default to action fields: the network stays optional.
+  assert.deepEqual(
+    search.fields.map((field) => [field.key, field.type, field.required]),
+    [['network', 'string', false]],
+  );
+  const ack = await world.fake.action('search', { network: '192.0.2.8/30' });
+  assert.equal(ack.success, true, JSON.stringify(ack.error));
 });
 
 test('declaring catalog categories requires Gladys >= 4.86.0', () => {
@@ -82,7 +99,7 @@ test('declaring catalog categories requires Gladys >= 4.86.0', () => {
 
 test('declaring scene triggers, scene actions or widgets requires Gladys >= 5.1.0', () => {
   const declared = CAPABILITY_FIELDS.filter((field) => manifest[field] !== undefined);
-  assert.ok(declared.length > 0, 'the template demonstrates the capability fields');
+  assert.deepEqual(declared, CAPABILITY_FIELDS);
   assert.ok(
     isAtLeast(minGladysVersion(), CAPABILITY_MIN_GLADYS_VERSION),
     `${declared.join(', ')} requires gladys_version >= 5.1.0, got "${manifest.gladys_version}"`,
@@ -109,16 +126,64 @@ test('every widgets key has an onWidgetGet handler, and vice versa', () => {
   }
 });
 
-test('every scene trigger the code fires is declared in scene_triggers, and vice versa', () => {
+test('the scene trigger is the one the hub fires, with its filters and variables', () => {
   // An undeclared key is a 404 on publishSceneEvent; a declared key nobody
   // fires is a dead card in the scene editor.
-  const declared = keysOf(manifest.scene_triggers);
-  for (const key of SCENE_TRIGGER_KEYS) {
-    assert.ok(declared.includes(key), `trigger "${key}" is fired but not declared`);
+  assert.deepEqual(keysOf(manifest.scene_triggers), [TRIGGER]);
+  const [trigger] = manifest.scene_triggers;
+  // The event data the hub sends (src/hub.js detectOutsideChange).
+  const data = ['device', 'change', 'power', 'mode', 'target_temperature', 'indoor_temperature'];
+  for (const key of [...keysOf(trigger.fields), ...keysOf(trigger.variables)]) {
+    assert.ok(data.includes(key), `"${key}" is in the event data`);
   }
-  for (const key of declared) {
-    assert.ok(SCENE_TRIGGER_KEYS.includes(key), `trigger "${key}" is declared but never fired`);
-  }
+  assert.deepEqual(keysOf(trigger.fields), ['device', 'change']);
+  const change = trigger.fields.find((field) => field.key === 'change');
+  assert.deepEqual(
+    change.options.map((option) => option.value),
+    Object.values(CHANGES),
+  );
+});
+
+test('the option lists of the scene action are the ones the code reads', () => {
+  const [apply] = manifest.scene_actions;
+  const field = (key) => apply.fields.find((entry) => entry.key === key);
+  assert.deepEqual(
+    field('mode').options.map((option) => option.value),
+    Object.keys(MODE_OPTIONS),
+  );
+  assert.deepEqual(
+    field('fan_speed').options.map((option) => option.value),
+    Object.keys(FAN_OPTIONS),
+  );
+  assert.equal(field('mode').required, true);
+  assert.equal(field('fan_speed').required, false);
+  // Integer bounds: the number input has no step (only min + k is accepted).
+  const target = field('target_temperature');
+  assert.deepEqual([target.min, target.max, target.required], [TARGET_MIN, TARGET_MAX, false]);
+});
+
+test('the widget is the one the hub nudges, its button can be hidden', () => {
+  assert.deepEqual(keysOf(manifest.widgets), [WIDGET_KEY]);
+  assert.deepEqual(
+    manifest.widgets[0].settings.map((field) => [field.key, field.type, field.default]),
+    [['show_all_off', 'boolean', true]],
+  );
+});
+
+test('the language options are the four languages of the code', () => {
+  const field = manifest.config_schema.find((entry) => entry.key === 'language');
+  assert.deepEqual(
+    field.options.map((option) => option.value),
+    LANGUAGES,
+  );
+});
+
+test('the refresh intervals of the manifest are the ones the code accepts', () => {
+  const field = manifest.config_schema.find((entry) => entry.key === 'poll_interval');
+  assert.deepEqual(
+    field.options.map((option) => Number(option.value)),
+    POLL_INTERVALS,
+  );
 });
 
 test('config_schema defaults stay consistent with DEFAULT_CONFIG', () => {
@@ -135,7 +200,7 @@ test('config_schema defaults stay consistent with DEFAULT_CONFIG', () => {
 
 test('section fields are purely presentational', () => {
   const sections = manifest.config_schema.filter((f) => f.type === 'section');
-  assert.ok(sections.length > 0, 'the template demonstrates at least one section block');
+  assert.ok(sections.length > 0, 'the configuration opens with a section block');
   for (const section of sections) {
     // A section stores NO value: declaring `required`, `default` or
     // `placeholder` on it rejects the manifest, and its key must never leak
@@ -160,7 +225,7 @@ test('section fields are purely presentational', () => {
 
 test('dynamic selects declare a source and no static options', () => {
   const dynamicSelects = allFields.filter((f) => f.source !== undefined);
-  assert.ok(dynamicSelects.length > 0, 'the template demonstrates a dynamic select');
+  assert.ok(dynamicSelects.length > 0, 'the device fields are dynamic selects');
   for (const field of dynamicSelects) {
     assert.equal(field.source, 'devices', 'the only core-defined source in V1 is "devices"');
     assert.equal(
@@ -196,7 +261,7 @@ test('the catalog description holds 10 to 100 characters per language', () => {
 test('field placeholders are multi-language objects', () => {
   // Like `label` and `description`: a plain string rejects the manifest.
   const withPlaceholder = allFields.filter((f) => f.placeholder !== undefined);
-  assert.ok(withPlaceholder.length > 0, 'the template demonstrates a placeholder');
+  assert.ok(withPlaceholder.length > 0, 'the address field has a placeholder');
   for (const field of withPlaceholder) {
     assert.equal(typeof field.placeholder, 'object', `field "${field.key}": placeholder`);
     assert.ok(field.placeholder.en, `field "${field.key}": placeholder needs an English text`);
