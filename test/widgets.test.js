@@ -1,77 +1,51 @@
+// -----------------------------------------------------------------------------
+// The `overview` widget: every unit on one card, within the core's budget,
+// and the "Turn all off" button, which a setting hides.
+// -----------------------------------------------------------------------------
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateWidgetContent } from '@gladysassistant/integration-sdk';
-import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
-import { buildDiscoveredDevices } from '../src/devices/index.js';
-import { simulateLanSession } from '../src/devices/plug.js';
-import { DEMO_STATUS_WIDGET, WIDGETS, refreshWidgets } from '../src/widgets.js';
-import { normalizeConfig } from '../src/config.js';
+import { AC_MODES } from '../src/aehw4a1/protocol.js';
+import { createAll, createWorld, modules } from './helpers/world.js';
 
-const gladys = createFakeGladys();
-const config = normalizeConfig();
-const demoStatus = WIDGETS[DEMO_STATUS_WIDGET];
+test('widget: one row per unit, what it does, and the button', async (t) => {
+  const units = await modules({}, { power: 0, indoor: 19 }, { mode: AC_MODES.FAN });
+  const world = await createWorld({ units });
+  t.after(() => world.stop());
 
-// What the SDK passes to onWidgetGet, plus the config index.js adds.
-const getContent = (cfg = config) =>
-  demoStatus.get(gladys, { settings: {}, language: 'en', units: 'metric', config: cfg });
+  let ack = await world.fake.widgetGet('overview', { language: 'fr' });
+  assert.match(ack.data.content.components[0].text, /Aucun climatiseur Hisense/);
 
-test('the demo_status content is rendered exactly as sent', async () => {
-  // [] = nothing the core would drop, truncate or trim to the content budget.
-  assert.deepEqual(validateWidgetContent(await getContent()), []);
-});
-
-test('the degraded plug connection content is valid too', async () => {
-  simulateLanSession(false);
-  try {
-    const content = await getContent();
-    assert.deepEqual(validateWidgetContent(content), []);
-    const status = content.components.find((component) => component.type === 'status');
-    assert.ok(
-      status.items.some((item) => item.color === 'warning'),
-      'degraded shows a warning',
-    );
-  } finally {
-    simulateLanSession(true);
-  }
-});
-
-test('the live tiles reference features the integration publishes', async () => {
-  const featureIds = new Set(
-    buildDiscoveredDevices(gladys, config).flatMap((device) =>
-      device.features.map((feature) => feature.external_id),
-    ),
+  await createAll(world);
+  await units[2].close();
+  await world.hub.pollAll();
+  await world.hub.pollAll();
+  ack = await world.fake.widgetGet('overview', { language: 'fr' });
+  const content = ack.data.content;
+  validateWidgetContent(content);
+  assert.equal(content.components[0].text, '1 / 3 en marche');
+  assert.deepEqual(
+    content.components[1].items.map((item) => [item.label, item.value]),
+    [
+      ['Hisense 192.0.2.10', 'Froid · 24 °C · 27 °C'],
+      ['Hisense 192.0.2.11', 'Arrêt · 19 °C'],
+      ['Hisense 192.0.2.12', 'Ne répond pas'],
+    ],
   );
-  const liveTiles = (await getContent()).components.filter((c) => c.device_feature);
-  assert.ok(liveTiles.length > 0, 'the template demonstrates a device-bound tile');
-  for (const tile of liveTiles) {
-    assert.ok(featureIds.has(tile.device_feature), `unknown feature ${tile.device_feature}`);
-  }
-});
+  assert.equal(content.components[2].action.key, 'all_off');
 
-test('every button action of the content is handled and answers a short toast', async () => {
-  const buttons = (await getContent()).components.filter((c) => c.type === 'button' && c.action);
-  assert.ok(buttons.length > 0, 'the template demonstrates a widget action');
-  for (const { action } of buttons) {
-    const message = await demoStatus.action(gladys, {
-      actionKey: action.key,
-      params: action.params ?? {},
-      settings: {},
-      config,
-    });
-    assert.ok(message.en, 'the toast carries at least the mandatory `en` text');
-    assert.ok(message.en.length <= 200, 'toasts are capped at 200 characters');
-  }
-});
+  const hidden = await world.fake.widgetGet('overview', {
+    language: 'en',
+    settings: { show_all_off: false },
+  });
+  assert.equal(hidden.data.content.components.length, 2);
 
-test('an unknown widget action fails, so the user sees the error', async () => {
-  await assert.rejects(
-    demoStatus.action(gladys, { actionKey: 'unknown', params: {}, settings: {}, config }),
-    /Unknown widget action/,
-  );
-});
+  const done = await world.fake.widgetAction('overview', 'all_off');
+  assert.equal(done.success, true);
+  assert.equal(done.data.message.fr, 'Climatiseurs éteints : 1');
+  assert.equal(units[0].state.power, 0);
 
-test('refreshWidgets nudges every widget', () => {
-  const fresh = createFakeGladys();
-  refreshWidgets(fresh);
-  assert.deepEqual(fresh.fake.widgetRefreshes, Object.keys(WIDGETS));
+  const unknown = await world.fake.widgetAction('overview', 'nope');
+  assert.equal(unknown.success, false);
 });

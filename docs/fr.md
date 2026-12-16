@@ -1,67 +1,150 @@
-# Template de démonstration
+# Hisense AEH-W4A1
 
-Ceci est la documentation utilisateur de l'intégration. Gladys ré-héberge ce
-fichier et affiche un lien **Documentation** permanent vers lui dans l'écran
-de configuration (dans la langue de l'utilisateur, avec l'anglais en repli) —
-c'est au moment de configurer que l'utilisateur en a le plus besoin. Gardez
-les courtes indications d'accueil dans les blocs `section` du `config_schema`
-du manifest ; mettez ici le pas-à-pas détaillé (captures d'écran, dépannage…).
+Pilotez vos climatiseurs **Hisense** depuis Gladys, sur votre réseau local :
+marche et arrêt, mode, consigne, vitesse de ventilation, balayage et économie
+d'énergie, avec la température de la pièce. L'intégration fonctionne avec les
+appareils dont le module Wi-Fi est un **AEH-W4A1** (Hisense et les marques
+associées qui utilisent le même module, configurés avec l'application
+Hi-Smart Life ou AC WiFi), le module que pilote l'intégration
+`hisense_aehw4a1` de Home Assistant. Elle apporte un widget de tableau de
+bord, un déclencheur et deux actions de scène. Ni compte ni cloud : Gladys
+parle directement à chaque module, sur le port TCP 8888.
 
-## Ce que vous obtenez
+Les Hisense récents configurés dans l'application **ConnectLife** utilisent un
+autre protocole, par le cloud ConnectLife : installez pour eux l'intégration
+ConnectLife.
 
-Six appareils de démonstration apparaissent après l'installation : une
-station météo (vraies données Open-Meteo), un interrupteur, une lampe
-variable, une prise connectée avec mesure de puissance, un détecteur de
-mouvement et une caméra.
+> **Développée sans le matériel : vos retours sont les bienvenus.** Cette
+> intégration a été écrite à partir de la bibliothèque pyaehw4a1 (celle de
+> Home Assistant) et testée contre un module simulé, pas contre un vrai
+> climatiseur. Si quelque chose ne marche pas comme décrit, dites-le sur le
+> [forum Gladys](https://community.gladysassistant.com) ou dans les
+> [issues](https://github.com/guim31/gladys-hisense-aehw4a1/issues). Cette
+> intégration n'est pas affiliée à Hisense.
 
-## Configuration
+## Ce qu'il faut
 
-1. Ouvrez l'onglet **Configuration** de l'intégration.
-2. Renseignez la **latitude** et la **longitude** que la station météo de
-   démonstration doit observer (Paris par défaut), et choisissez votre unité
-   de température. L'**intervalle de rafraîchissement** règle la fréquence
-   de lecture de la station météo et de la puissance de la prise : toutes
-   les 5 minutes par défaut, toutes les minutes au plus.
-3. Enregistrez : les appareils apparaissent dans l'onglet **Découverte**,
-   prêts à être ajoutés.
+- Gladys Assistant 5.1.0 ou plus récent.
+- Des climatiseurs à module Wi-Fi AEH-W4A1, déjà connectés à votre Wi-Fi avec
+  l'application du fabricant (Gladys ne sait pas faire cette première
+  configuration).
+- L'adresse IP de chaque module, réservée dans votre box (bail DHCP fixe) :
+  Gladys reconnaît un appareil à son adresse. Le port TCP 8888 des modules doit
+  être joignable depuis Gladys.
 
-Le réglage **Préférer la connexion locale** pilote la prise de
-démonstration : elle affiche en badge le canal réellement utilisé (local ou
-cloud), avec un point orange quand elle fonctionne en mode dégradé (local
-refusé, bascule cloud).
+## Installation
 
-## Actions
+1. Installez l'intégration depuis le catalogue de Gladys.
+2. Dans son onglet **Configuration**, saisissez les adresses IP des modules,
+   séparées par des virgules, et enregistrez.
+3. Vous ne connaissez pas les adresses ? Utilisez **Chercher sur le réseau** en
+   bas de l'onglet Configuration. Gladys demande à chaque adresse du réseau si
+   c'est un module AEH-W4A1. Laissez **Réseau à parcourir** vide pour parcourir
+   le réseau /24 des adresses déjà saisies, ou écrivez le réseau, par exemple
+   `192.168.1.0/24` (de /22 à /30). Un /24 prend quelques secondes. Les modules
+   trouvés sont retenus, inutile de les saisir.
+4. Ouvrez l'onglet **Découverte** et ajoutez les climatiseurs à Gladys.
 
-- **Tester le fournisseur météo** — effectue une requête en direct vers
-  Open-Meteo et affiche la température et l'humidité actuelles sous le
-  bouton.
-- **Identifier un appareil** — choisissez un de vos appareils dans la liste
-  et il se signale (la lampe de démonstration « clignote » dans les logs).
+Les autres réglages :
+
+- **Intervalle de rafraîchissement** : fréquence de lecture de chaque
+  climatiseur (10 à 60 secondes, 30 par défaut), pour suivre ce qui est fait
+  avec la télécommande ou l'application.
+- **Langue des noms d'appareils** : langue des noms de fonctionnalités des
+  nouveaux appareils (français par défaut).
+
+## Les appareils dans Gladys
+
+Un appareil par module, nommé « Hisense » suivi de son adresse (renommez-le
+dans Gladys) :
+
+- **Climatiseur** : marche ou arrêt.
+- **Mode** : Froid, Chaud, Déshumidification ou Ventilation. Changer le mode
+  d'un appareil éteint l'allume. Les commandes de mode du module portent une
+  consigne par défaut (26 °C en froid, 23 °C en chaud) : Gladys renvoie juste
+  après la consigne précédente, comme une télécommande la garde.
+- **Température de consigne** : 16 à 32 °C, par degré entier. Seulement quand
+  l'appareil est allumé : Gladys la refuse quand il est éteint.
+- **Température intérieure** : la température de la pièce mesurée par
+  l'appareil.
+- **Vitesse de ventilation** : Auto, Silencieux, Basse, Moyenne, Haute ou
+  Turbo. Seulement quand l'appareil est allumé, en mode Froid, ou en mode Ventilation (toutes sauf Auto) ; en Chaud et en Déshumidification, l'appareil choisit, mais Turbo marche dans tous les modes.
+- **Balayage vertical** et **Balayage horizontal** : fixe ou balayage (appareil allumé).
+- **Économie d'énergie** : le préréglage éco de l'appareil (l'allume si
+  besoin).
+
+Un appareil qui affiche des Fahrenheit est montré en Celsius dans Gladys, et
+commandé en Fahrenheit. Quand un appareil ne répond plus, ses dernières valeurs
+restent et Gladys l'indique injoignable.
+
+## Widget de tableau de bord
+
+**Climatiseurs** montre sur une carte tous les climatiseurs Hisense ajoutés à
+Gladys : ce que fait chacun (mode, consigne, température de la pièce), ceux qui
+sont éteints ou ne répondent pas, et un bouton **Tout éteindre**, qu'un réglage
+du widget masque.
 
 ## Scènes
 
-L'intégration ajoute ses propres cartes à l'éditeur de scènes (Gladys 5.1
-ou plus récent), dans la catégorie **Intégrations** :
+### Déclencheur
 
-- **Mouvement détecté** (déclencheur) — lance la scène quand un détecteur
-  de démonstration voit bouger quelque chose. Choisissez éventuellement le
-  détecteur et ce qui a bougé (personne, animal) ; laissés vides, toute
-  détection correspond. Les actions suivantes peuvent lire ce qui a bougé
-  avec `{{triggerEvent.data.target}}`.
-- **Identifier un appareil** (action) — fait se signaler l'appareil choisi.
-  Elle indique si l'appareil a pu se signaler, pour que les actions
-  suivantes puissent en dépendre.
+**Climatiseur modifié hors de Gladys** : quelqu'un a allumé ou éteint un
+appareil, ou changé son mode ou sa consigne, avec la télécommande ou
+l'application. Les commandes de Gladys ne le déclenchent jamais. Filtrez-le sur
+un climatiseur et sur le changement : **Allumé**, **Éteint**, **Mode ou
+consigne changé**. Les variables donnent le changement, la marche, le mode
+(`cool`, `heat`, `dry`, `fan`), la consigne et la température intérieure.
 
-## Tableau de bord
+### Actions
 
-Ajoutez le widget **État de la démo** à un tableau de bord : il affiche en
-direct la température de la station météo et la puissance de la prise du
-bureau, la connexion utilisée par la prise (en orange si dégradée) et la
-position observée. Son bouton **Identifier la lampe** fait se signaler la
-lampe de démonstration.
+- **Allumer avec des réglages** : allume un climatiseur avec un mode, et si
+  besoin une consigne et une vitesse de ventilation, envoyées dans l'ordre que
+  l'appareil accepte. Une vitesse que le mode n'autorise pas est laissée à
+  l'appareil. Sortie : la température intérieure.
+- **Éteindre tous les climatiseurs** : éteint tous les climatiseurs Hisense
+  ajoutés à Gladys qui sont allumés, y compris ceux ajoutés après l'écriture de
+  la scène. Sortie : le nombre de climatiseurs éteints.
+
+### Idées de scènes
+
+- En partant : **Éteindre tous les climatiseurs**.
+- Soir d'été : à 18 h, si la température intérieure dépasse 27 °C, **Allumer
+  avec des réglages** en Froid à 25 °C.
+- Quelqu'un a allumé le climatiseur de la chambre à la télécommande la nuit :
+  envoyer un message (**Climatiseur modifié hors de Gladys**, **Allumé**).
 
 ## Dépannage
 
-L'intégration journalise tout ce qu'elle fait : consultez les logs de
-l'intégration depuis l'interface Gladys (ou `docker logs` sur l'hôte) avec
-`LOG_LEVEL=debug` pour le détail complet.
+- **Aucun module ne répond** : vérifiez l'adresse dans la box, que l'appareil
+  est alimenté, et que Gladys atteint le réseau des modules (un Wi-Fi invité
+  ou objets connectés séparé le bloque souvent). Le module ne sert qu'un client
+  à la fois : fermez l'application sur votre téléphone si elle reste ouverte.
+- **La recherche ne trouve rien** : indiquez vous-même le réseau
+  (`192.168.1.0/24`). L'intégration tourne dans un conteneur : sans réseau ni
+  adresse, elle ne connaît pas votre réseau domestique.
+- **Un appareil a changé d'adresse** : réservez son adresse dans la box. Avec
+  une nouvelle adresse, il apparaît comme un nouvel appareil.
+- **Une commande est refusée** : la consigne et la vitesse de ventilation
+  demandent l'appareil allumé, et la vitesse demande le mode Froid ou
+  Ventilation, comme avec Home Assistant.
+- Pour plus de détails, réglez `LOG_LEVEL=debug` et lisez les logs de
+  l'intégration.
+
+## Limites
+
+- Développée sans le matériel, à partir de la bibliothèque pyaehw4a1 : la
+  réponse d'un vrai module à une commande n'est pas documentée, et certains
+  modèles peuvent différer.
+- Le protocole ne donne ni numéro de série ni adresse MAC : un appareil est
+  reconnu à son adresse IP.
+- Lecture périodique seulement : un changement fait à la télécommande apparaît
+  à la lecture suivante (30 secondes par défaut).
+- Non pris en charge : préréglages sommeil, minuteries, lumière de l'écran,
+  température extérieure et compteurs d'énergie, que la bibliothèque ne décode
+  pas de façon fiable.
+- Le mode Auto de certaines télécommandes ne fait pas partie des quatre modes
+  du protocole.
+- Crédits : le protocole vient de
+  [pyaehw4a1](https://github.com/bannhead/pyaehw4a1) de Davide Varricchio
+  (Apache-2.0), et la correspondance des champs de l'intégration
+  `hisense_aehw4a1` de Home Assistant (Apache-2.0).

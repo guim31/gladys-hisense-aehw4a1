@@ -30,6 +30,13 @@ Gladys before reporting a problem.
 
 In scope: the code of this repository and the Docker image it publishes.
 
+The integration stores no secret: the modules have no password. It keeps in
+`/data` only the addresses and module versions found by the network search.
+It talks to the modules in clear over TCP port 8888 on the local network, and
+the "Search on the network" action opens a TCP connection to every address of
+the network the user gives (a /22 at most).
+
 Out of scope: Gladys Assistant itself (see its
 [security policy](https://github.com/GladysAssistant/Gladys/security/policy)),
-and the third-party services and devices the integration talks to.
+the AEH-W4A1 modules and their unauthenticated local protocol, and the
+manufacturer's apps and cloud.
