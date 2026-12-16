@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-16
+
 ### Added
 
 - Hisense air conditioners with the AEH-W4A1 Wi-Fi module, over the local
@@ -23,3 +25,6 @@ the notes of the version's GitHub Release.
 - A scene trigger when a unit is changed with its remote or app, and two scene
   actions: turn on with settings, turn every unit off.
 - Texts and documentation in English, French, German and Spanish.
+
+[Unreleased]: https://github.com/guim31/gladys-hisense-aehw4a1/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/guim31/gladys-hisense-aehw4a1/releases/tag/v1.0.0
